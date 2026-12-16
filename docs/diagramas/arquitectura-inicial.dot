@@ -1,0 +1,12 @@
+digraph G { rankdir=LR; fontname="Helvetica"; node [shape=box, style="rounded,filled", fillcolor="#eef3fb", fontname="Helvetica", fontsize=11]; edge [fontname="Helvetica", fontsize=9];
+label="Arquitectura inicial (base S15, antes de la EI)"; labelloc=t;
+Web [label="pedidos-web-client\n:8081 /sistema-pedidos\nJSP + Security"];
+GW [label="api-gateway\n:18080", fillcolor="#fff2cc"];
+EU [label="discovery-server\nEureka :8761", fillcolor="#e2f0d9"];
+PED [label="pedidos-service\n:8085"];
+REP [label="pedidos-reportes-service\n:8083 /pedidos-reportes-service"];
+INV [label="inventario-service\nWildFly :8082 /inventario-service", fillcolor="#fbe5d6"];
+MY [label="MySQL pedidosdb", shape=cylinder, fillcolor="#dddddd"]; SQ [label="SQL Server", shape=cylinder, fillcolor="#dddddd"];
+Web -> GW [label="HTTP"]; GW -> PED [label="lb:// GET,POST /api/v1/pedidos"]; GW -> REP [label="lb:// rewrite /reportes"]; GW -> INV [label="GET catalogo/stock"];
+PED -> INV [label="HTTP reserva"]; PED -> MY; REP -> MY [label="JDBC"]; INV -> SQ;
+GW -> EU [style=dashed, label="registro"]; PED -> EU [style=dashed]; REP -> EU [style=dashed]; }

@@ -1,0 +1,15 @@
+digraph G { rankdir=LR; fontname="Helvetica"; node [shape=box, style="rounded,filled", fillcolor="#eef3fb", fontname="Helvetica", fontsize=11]; edge [fontname="Helvetica", fontsize=9];
+label="Arquitectura final EI (revision distribuida)"; labelloc=t;
+PM [label="Postman Runner\nbaseGateway", shape=box, fillcolor="#f4cccc"];
+Web [label="pedidos-web-client\n:8081 /sistema-pedidos\nJSP, sesion, roles, CSRF\nGET /supervision/pedidos\nPOST /supervision/pedidos/{id}/revisar"];
+GW [label="api-gateway :18080\nPOST /api/v1/pedidos/{id}/revisiones\nGET,POST /api/v1/pedidos\nGET /api/v1/reportes/**\nGET /api/v1/inventario/productos[...]/stock", fillcolor="#fff2cc"];
+EU [label="discovery-server\nEureka :8761\n(Gateway, Pedidos, Reportes)", fillcolor="#e2f0d9"];
+PED [label="pedidos-service :8085\n@Transactional: UPDATE pedido + INSERT revision\nGET interno /api/v1/pedidos/revisiones"];
+REP [label="pedidos-reportes-service :8083\nGET /api/v1/pedidos/revisiones\nGET /api/v1/pedidos/estadisticas/revisiones\n503 si Pedidos cae"];
+INV [label="inventario-service (Jakarta EE)\nWildFly :8082 /inventario-service\nreserva NO publicada", fillcolor="#fbe5d6"];
+MY [label="MySQL pedidosdb\n(propietario: Pedidos)", shape=cylinder, fillcolor="#dddddd"]; SQ [label="SQL Server\n(propietario: Inventario)", shape=cylinder, fillcolor="#dddddd"];
+PM -> GW; Web -> GW [label="todas las llamadas de negocio"];
+GW -> PED [label="lb:// POST revision, pedidos"]; GW -> REP [label="lb:// RewritePath /reportes"]; GW -> INV [label="HTTP directo GET catalogo/stock"];
+PED -> INV [label="HTTP directo, URL+timeouts config.\nPOST reserva SIN reintento"]; REP -> PED [label="RestClient + DTO\n(lb://pedidos-service)"];
+PED -> MY; INV -> SQ; REP -> MY [style=dotted, label="deuda: lecturas\nhistoricas JDBC"];
+GW -> EU [style=dashed]; PED -> EU [style=dashed]; REP -> EU [style=dashed]; }
