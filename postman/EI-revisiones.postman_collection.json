@@ -1,0 +1,892 @@
+{
+  "info": {
+    "_postman_id": "6f1c3b0e-4622-4e1a-9c2a-5e1000000001",
+    "name": "4622 · EI · Revisión distribuida de pedidos",
+    "description": "Colección de la Evaluación Integral (NRC 4622). Ejecutar con el entorno 'EI-local' (baseGateway=http://localhost:18080) en el orden de las carpetas. Cada corrida crea sus propios pedidos, así que es repetible sin reiniciar MySQL; para recuperar stock usar inventario-service/database/02_reset_stock_demo.sql.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "C1 · Registro de pedido (Integrante 2)",
+      "description": "Registro integrado por Gateway: Pedidos reserva stock en Jakarta (SQL Server) y guarda en MySQL. Crea dos pedidos nuevos en cada corrida (datos reiniciables): uno que se revisará y otro de control que queda PENDIENTE.",
+      "item": [
+        {
+          "name": "Registrar pedido",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Integrante 2 · C1: guarda el stock ANTES de registrar (consulta pública por Gateway).",
+                  "pm.environment.unset('pedidoId');",
+                  "pm.environment.set('clienteRegistro', 'Cliente EI ' + Date.now());",
+                  "pm.sendRequest({",
+                  "  url: pm.variables.replaceIn('{{baseGateway}}/api/v1/inventario/productos/codigo/{{productoCodigo}}/stock'),",
+                  "  method: 'GET',",
+                  "  header: { Accept: 'application/json' }",
+                  "}, (err, res) => {",
+                  "  if (err || res.code !== 200) {",
+                  "    pm.environment.unset('stockAntes');",
+                  "    console.warn('No se pudo leer el stock antes del registro', err || res.code);",
+                  "    return;",
+                  "  }",
+                  "  pm.environment.set('stockAntes', res.json().stock);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C1 · 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('C1 · Respuesta JSON con el DTO del pedido', () => {",
+                  "  pm.expect(b, 'el cuerpo debe ser JSON').to.be.an('object');",
+                  "  pm.expect(b).to.include.all.keys('id', 'cliente', 'productoCodigo', 'precioUnitario', 'cantidad', 'total', 'fecha');",
+                  "  pm.expect(b.id).to.be.a('number').and.above(0);",
+                  "});",
+                  "pm.test('C1 · Datos persistidos coinciden con la solicitud', () => {",
+                  "  pm.expect(b.cliente).to.eql(pm.variables.get('clienteRegistro'));",
+                  "  pm.expect(b.productoCodigo).to.eql(pm.variables.get('productoCodigo'));",
+                  "  pm.expect(b.cantidad).to.eql(Number(pm.variables.get('cantidad')));",
+                  "});",
+                  "pm.test('C1 · Regla de negocio: total = precioUnitario x cantidad', () => {",
+                  "  pm.expect(Number(b.total)).to.be.closeTo(Number(b.precioUnitario) * b.cantidad, 0.001);",
+                  "});",
+                  "if (pm.response.code === 201 && b && b.id) {",
+                  "  pm.environment.set('pedidoId', b.id);",
+                  "  pm.environment.set('totalPedido', b.total);",
+                  "}",
+                  "// Stock DESPUÉS: debe bajar exactamente en la cantidad pedida (reserva en Jakarta / SQL Server).",
+                  "const antes = pm.variables.get('stockAntes');",
+                  "pm.sendRequest({",
+                  "  url: pm.variables.replaceIn('{{baseGateway}}/api/v1/inventario/productos/codigo/{{productoCodigo}}/stock'),",
+                  "  method: 'GET',",
+                  "  header: { Accept: 'application/json' }",
+                  "}, (err, res) => {",
+                  "  pm.test('C1 · Stock en Inventario disminuye en la cantidad reservada', () => {",
+                  "    pm.expect(err).to.be.null;",
+                  "    pm.expect(res.code).to.eql(200);",
+                  "    pm.expect(antes, 'stockAntes no se pudo leer').to.not.be.undefined;",
+                  "    pm.expect(res.json().stock).to.eql(Number(antes) - Number(pm.variables.get('cantidad')));",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/pedidos",
+            "description": "C1: POST /api/v1/pedidos → 201. Verifica DTO, total y que el stock baje en Inventario.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cliente\": \"{{clienteRegistro}}\",\n  \"productoCodigo\": \"{{productoCodigo}}\",\n  \"cantidad\": {{cantidad}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Registrar pedido de control (queda PENDIENTE)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Integrante 2: pedido de control que debe quedar PENDIENTE (datos controlados para C4/C5).",
+                  "pm.environment.unset('pedidoPendienteId');",
+                  "pm.environment.set('clienteControl', 'Cliente EI control ' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C1 · 201 Created (pedido de control)', () => pm.response.to.have.status(201));",
+                  "pm.test('C1 · DTO válido del pedido de control', () => {",
+                  "  pm.expect(b).to.be.an('object');",
+                  "  pm.expect(b.id).to.be.a('number').and.above(0);",
+                  "  pm.expect(b.cliente).to.eql(pm.variables.get('clienteControl'));",
+                  "  pm.expect(Number(b.total)).to.be.closeTo(Number(b.precioUnitario) * b.cantidad, 0.001);",
+                  "});",
+                  "if (pm.response.code === 201 && b && b.id) {",
+                  "  pm.environment.set('pedidoPendienteId', b.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/pedidos",
+            "description": "Pedido que no se revisa; asegura al menos un PENDIENTE para C4 y C5.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cliente\": \"{{clienteControl}}\",\n  \"productoCodigo\": \"{{productoCodigo}}\",\n  \"cantidad\": {{cantidad}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "C2–C4 · Revisión de pedidos (Integrante 1)",
+      "description": "POST /api/v1/pedidos/{id}/revisiones publicado por Gateway. Usa {{pedidoId}} y {{pedidoPendienteId}} creados en C1.",
+      "item": [
+        {
+          "name": "Revisión válida",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C2 · 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('C2 · DTO con pedidoId, revisado, observacion y fechaRevision', () => {",
+                  "  pm.expect(b).to.be.an('object');",
+                  "  pm.expect(b).to.include.all.keys('pedidoId', 'revisado', 'observacion', 'fechaRevision');",
+                  "});",
+                  "pm.test('C2 · Revisión aplicada al mismo ID', () => {",
+                  "  pm.expect(Number(b.pedidoId)).to.eql(Number(pm.variables.get('pedidoId')));",
+                  "  pm.expect(b.revisado).to.eql(true);",
+                  "  pm.expect(b.observacion).to.eql(pm.variables.get('observacionValida'));",
+                  "});",
+                  "pm.test('C2 · fechaRevision informada', () => {",
+                  "  pm.expect(b.fechaRevision).to.not.be.null;",
+                  "  pm.expect(isNaN(Date.parse(b.fechaRevision)), 'fecha ISO válida').to.be.false;",
+                  "});",
+                  "if (pm.response.code === 201 && b) pm.environment.set('fechaRevision', b.fechaRevision);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/pedidos/{{pedidoId}}/revisiones",
+            "description": "C2: primera revisión de un pedido pendiente → 201.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"observacion\": \"{{observacionValida}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Revisión duplicada",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C3 · 409 Conflict al revisar dos veces', () => pm.response.to.have.status(409));",
+                  "pm.test('C3 · Error en JSON sin traza técnica', () => {",
+                  "  pm.expect(b, 'el error debe ser JSON').to.be.an('object');",
+                  "  pm.expect(JSON.stringify(b)).to.not.match(/Exception|at com\\.|SQL/);",
+                  "});",
+                  "",
+                  "pm.sendRequest({",
+                  "  url: pm.variables.replaceIn('{{baseGateway}}/api/v1/reportes/revisiones?estado=REVISADO'),",
+                  "  method: 'GET',",
+                  "  header: { Accept: 'application/json' }",
+                  "}, (err, res) => {",
+                  "  pm.test('C3 · Observación y cantidad de filas NO cambian', () => {",
+                  "    pm.expect(err).to.be.null;",
+                  "    pm.expect(res.code).to.eql(200);",
+                  "    const id = Number(pm.variables.get('pedidoId'));",
+                  "    const filas = res.json().filter(x => Number(x.pedidoId) === id);",
+                  "    pm.expect(filas.length, 'una sola fila de revisión').to.eql(1);",
+                  "    pm.expect(filas[0].observacion).to.eql(pm.variables.get('observacionValida'));",
+                  "    pm.expect(String(filas[0].fechaRevision)).to.eql(String(pm.variables.get('fechaRevision')));",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/pedidos/{{pedidoId}}/revisiones",
+            "description": "C3: mismo ID otra vez → 409. Comprueba en Reportes que la observación original y la fila única se mantienen.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"observacion\": \"Intento duplicado {{$timestamp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Observación vacía",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C4 · 400 Bad Request con observación vacía', () => pm.response.to.have.status(400));",
+                  "pm.test('C4 · Error en JSON sin traza técnica', () => {",
+                  "  pm.expect(b).to.be.an('object');",
+                  "  pm.expect(JSON.stringify(b)).to.not.match(/Exception|at com\\.|SQL/);",
+                  "});",
+                  "// Sin cambios parciales: el pedido de control sigue PENDIENTE.",
+                  "pm.sendRequest({",
+                  "  url: pm.variables.replaceIn('{{baseGateway}}/api/v1/reportes/revisiones?estado=PENDIENTE'),",
+                  "  method: 'GET',",
+                  "  header: { Accept: 'application/json' }",
+                  "}, (err, res) => {",
+                  "  pm.test('C4 · Sin cambios parciales: el pedido sigue PENDIENTE', () => {",
+                  "    pm.expect(err).to.be.null;",
+                  "    const id = Number(pm.variables.get('pedidoPendienteId'));",
+                  "    const fila = res.json().find(x => Number(x.pedidoId) === id);",
+                  "    pm.expect(fila, 'el pedido debe seguir en PENDIENTE').to.not.be.undefined;",
+                  "    pm.expect(fila.revisado).to.eql(false);",
+                  "    pm.expect(fila.observacion).to.be.null;",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/pedidos/{{pedidoPendienteId}}/revisiones",
+            "description": "C4: observación vacía → 400 y el pedido sigue PENDIENTE.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"observacion\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ID inexistente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C4 · 404 Not Found para ID inexistente', () => pm.response.to.have.status(404));",
+                  "pm.test('C4 · Error en JSON sin traza técnica', () => {",
+                  "  pm.expect(b).to.be.an('object');",
+                  "  pm.expect(JSON.stringify(b)).to.not.match(/Exception|at com\\.|SQL/);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/pedidos/{{idInexistente}}/revisiones",
+            "description": "C4: ID que no existe → 404.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"observacion\": \"{{observacionValida}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "C4–C5 · Consultas de Reportes (Integrante 4)",
+      "description": "Reportes consulta la API de Pedidos con RestClient. Gateway reescribe /api/v1/reportes/** hacia /pedidos-reportes-service/api/v1/pedidos/**.",
+      "item": [
+        {
+          "name": "Estado inválido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C4 · 400 Bad Request con estado inválido', () => pm.response.to.have.status(400));",
+                  "pm.test('C4 · Error en JSON sin traza técnica', () => {",
+                  "  pm.expect(b).to.be.an('object');",
+                  "  pm.expect(JSON.stringify(b)).to.not.match(/Exception|at com\\.|SQL/);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/reportes/revisiones?estado=INVALIDO",
+            "description": "C4: estado fuera de PENDIENTE/REVISADO → 400."
+          },
+          "response": []
+        },
+        {
+          "name": "Listado filtrado REVISADO",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C5 · 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('C5 · Lista de DTO con la estructura del contrato', () => {",
+                  "  pm.expect(b).to.be.an('array').that.is.not.empty;",
+                  "  b.forEach(x => pm.expect(x).to.include.all.keys('pedidoId', 'cliente', 'productoCodigo', 'total', 'revisado', 'observacion', 'fechaRevision'));",
+                  "});",
+                  "pm.test('C5 · Filtro REVISADO: todos revisados con observación y fecha', () => {",
+                  "  b.forEach(x => {",
+                  "    pm.expect(x.revisado).to.eql(true);",
+                  "    pm.expect(x.observacion).to.be.a('string').and.not.empty;",
+                  "    pm.expect(x.fechaRevision).to.not.be.null;",
+                  "  });",
+                  "});",
+                  "pm.test('C5 · Incluye el pedido revisado en C2 (mismo ID)', () => {",
+                  "  const fila = b.find(x => Number(x.pedidoId) === Number(pm.variables.get('pedidoId')));",
+                  "  pm.expect(fila).to.not.be.undefined;",
+                  "  pm.expect(fila.observacion).to.eql(pm.variables.get('observacionValida'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/reportes/revisiones?estado=REVISADO",
+            "description": "C5: solo revisados; debe aparecer {{pedidoId}}."
+          },
+          "response": []
+        },
+        {
+          "name": "Listado filtrado PENDIENTE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C5 · 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('C5 · Lista de DTO con la estructura del contrato', () => {",
+                  "  pm.expect(b).to.be.an('array').that.is.not.empty;",
+                  "  b.forEach(x => pm.expect(x).to.include.all.keys('pedidoId', 'cliente', 'productoCodigo', 'total', 'revisado', 'observacion', 'fechaRevision'));",
+                  "});",
+                  "pm.test('C5 · Filtro PENDIENTE: sin revisión, observación y fecha nulas', () => {",
+                  "  b.forEach(x => {",
+                  "    pm.expect(x.revisado).to.eql(false);",
+                  "    pm.expect(x.observacion).to.be.null;",
+                  "    pm.expect(x.fechaRevision).to.be.null;",
+                  "  });",
+                  "});",
+                  "pm.test('C5 · Contiene el pedido de control y NO el revisado', () => {",
+                  "  const ids = b.map(x => Number(x.pedidoId));",
+                  "  pm.expect(ids).to.include(Number(pm.variables.get('pedidoPendienteId')));",
+                  "  pm.expect(ids).to.not.include(Number(pm.variables.get('pedidoId')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/reportes/revisiones?estado=PENDIENTE",
+            "description": "C5: solo pendientes; debe aparecer {{pedidoPendienteId}}."
+          },
+          "response": []
+        },
+        {
+          "name": "Resumen de revisiones",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C5 · 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('C5 · Estructura del resumen', () => {",
+                  "  pm.expect(b).to.be.an('object');",
+                  "  pm.expect(b).to.include.all.keys('totalPedidos', 'totalRevisados', 'totalPendientes', 'porcentajeRevisado');",
+                  "});",
+                  "pm.test('C5 · totalPedidos = totalRevisados + totalPendientes', () => {",
+                  "  pm.expect(b.totalPedidos).to.eql(b.totalRevisados + b.totalPendientes);",
+                  "  pm.expect(b.totalRevisados).to.be.at.least(1);",
+                  "  pm.expect(b.totalPendientes).to.be.at.least(1);",
+                  "});",
+                  "pm.test('C5 · porcentajeRevisado correcto (0 si no hay pedidos)', () => {",
+                  "  const esperado = b.totalPedidos === 0 ? 0 : (b.totalRevisados * 100) / b.totalPedidos;",
+                  "  pm.expect(Number(b.porcentajeRevisado)).to.be.closeTo(esperado, 0.01);",
+                  "});",
+                  "// Cruce: el resumen coincide con el listado sin filtro.",
+                  "pm.sendRequest({",
+                  "  url: pm.variables.replaceIn('{{baseGateway}}/api/v1/reportes/revisiones'),",
+                  "  method: 'GET',",
+                  "  header: { Accept: 'application/json' }",
+                  "}, (err, res) => {",
+                  "  pm.test('C5 · Resumen coincide con el listado sin filtro', () => {",
+                  "    pm.expect(err).to.be.null;",
+                  "    pm.expect(res.code).to.eql(200);",
+                  "    const lista = res.json();",
+                  "    pm.expect(lista.length).to.eql(b.totalPedidos);",
+                  "    pm.expect(lista.filter(x => x.revisado).length).to.eql(b.totalRevisados);",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/reportes/estadisticas/revisiones",
+            "description": "C5: totales y porcentaje; se cruza con el listado sin filtro."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "C7 · Descubrimiento, health y stock público (Integrante 5)",
+      "description": "Solicitudes extra de diagnóstico: Eureka, Actuator de las cinco apps Spring, stock público y reserva no publicada.",
+      "item": [
+        {
+          "name": "Eureka · aplicaciones registradas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C7 · Eureka responde 200', () => pm.response.to.have.status(200));",
+                  "const apps = [].concat((b && b.applications && b.applications.application) || []);",
+                  "const estado = nombre => {",
+                  "  const app = apps.find(a => String(a.name).toUpperCase() === nombre);",
+                  "  if (!app) return [];",
+                  "  return [].concat(app.instance || []).map(i => i.status);",
+                  "};",
+                  "['API-GATEWAY', 'PEDIDOS-SERVICE', 'PEDIDOS-REPORTES-SERVICE'].forEach(n => {",
+                  "  pm.test('C7 · ' + n + ' registrado y UP en Eureka', () => {",
+                  "    pm.expect(estado(n), n + ' sin instancias').to.include('UP');",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{eurekaUrl}}/eureka/apps",
+            "description": "C7: Gateway, Pedidos y Reportes deben estar UP."
+          },
+          "response": []
+        },
+        {
+          "name": "Health Gateway",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C7 · Gateway: 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('C7 · Gateway: status UP', () => pm.expect(b && b.status).to.eql('UP'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/actuator/health",
+            "description": "C7: Actuator health de Gateway (consulta de diagnóstico)."
+          },
+          "response": []
+        },
+        {
+          "name": "Health Pedidos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C7 · Pedidos: 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('C7 · Pedidos: status UP', () => pm.expect(b && b.status).to.eql('UP'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{pedidosUrl}}/actuator/health",
+            "description": "C7: Actuator health de Pedidos (consulta de diagnóstico)."
+          },
+          "response": []
+        },
+        {
+          "name": "Health Reportes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C7 · Reportes: 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('C7 · Reportes: status UP', () => pm.expect(b && b.status).to.eql('UP'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{reportesUrl}}/actuator/health",
+            "description": "C7: Actuator health de Reportes (consulta de diagnóstico)."
+          },
+          "response": []
+        },
+        {
+          "name": "Health Eureka",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C7 · Eureka: 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('C7 · Eureka: status UP', () => pm.expect(b && b.status).to.eql('UP'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{eurekaUrl}}/actuator/health",
+            "description": "C7: Actuator health de Eureka (consulta de diagnóstico)."
+          },
+          "response": []
+        },
+        {
+          "name": "Health Web",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C7 · Web: 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('C7 · Web: status UP', () => pm.expect(b && b.status).to.eql('UP'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{webUrl}}/actuator/health",
+            "description": "C7: Actuator health de Web (consulta de diagnóstico)."
+          },
+          "response": []
+        },
+        {
+          "name": "Stock público por Gateway",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C7 · Stock público por Gateway: 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('C7 · Stock con codigo, stock y disponible', () => {",
+                  "  pm.expect(b).to.include.all.keys('codigo', 'stock', 'disponible');",
+                  "  pm.expect(b.codigo).to.eql(pm.variables.get('productoCodigo'));",
+                  "  pm.expect(b.stock).to.be.a('number').and.at.least(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/inventario/productos/codigo/{{productoCodigo}}/stock",
+            "description": "C7: GET de stock publicado en Gateway (Inventario Jakarta)."
+          },
+          "response": []
+        },
+        {
+          "name": "Reserva NO publicada por Gateway",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.sendRequest({",
+                  "  url: pm.variables.replaceIn('{{baseGateway}}/api/v1/inventario/productos/codigo/{{productoCodigo}}/stock'),",
+                  "  method: 'GET',",
+                  "  header: { Accept: 'application/json' }",
+                  "}, (err, res) => {",
+                  "  if (!err && res.code === 200) pm.environment.set('stockAntesReserva', res.json().stock);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('C7 · POST de reserva NO publicado en Gateway (404/405)', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([404, 405]);",
+                  "});",
+                  "pm.sendRequest({",
+                  "  url: pm.variables.replaceIn('{{baseGateway}}/api/v1/inventario/productos/codigo/{{productoCodigo}}/stock'),",
+                  "  method: 'GET',",
+                  "  header: { Accept: 'application/json' }",
+                  "}, (err, res) => {",
+                  "  pm.test('C7 · El stock no cambió', () => {",
+                  "    pm.expect(err).to.be.null;",
+                  "    pm.expect(res.json().stock).to.eql(Number(pm.variables.get('stockAntesReserva')));",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/inventario/productos/codigo/{{productoCodigo}}/reservas",
+            "description": "C7: la reserva solo la usa Pedidos por HTTP directo; por Gateway debe dar 404/405.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cantidad\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseGateway",
+      "value": "http://localhost:18080"
+    }
+  ]
+}

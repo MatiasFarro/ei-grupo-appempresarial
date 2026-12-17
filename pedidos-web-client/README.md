@@ -81,16 +81,17 @@ servicio remoto, 403 para `CONSULTA` aun con CSRF válido y 503 con vista de err
 
 ### Postman
 
-Carpeta `postman/`:
+La colección de la Evaluación Integral está en la carpeta `postman/` de la raíz del repositorio
+(ver `postman/README-postman.md`):
 
-- `EI_Evaluacion_Integral.postman_collection.json`: 10 solicitudes con aserciones (registro,
-  observación vacía 400, revisión 201, duplicado 409, ID inexistente 404, estado inválido 400,
-  registro de pendiente, listados REVISADO y PENDIENTE, resumen).
-- `EI_local.postman_environment.json`: variable `baseGateway` y datos de prueba.
+- `EI-revisiones.postman_collection.json`: 18 solicitudes y 52 aserciones. Cubre registro con
+  verificación de stock, revisión 201, duplicado 409 sin cambiar la observación, observación vacía 400
+  sin cambios parciales, ID inexistente 404, estado inválido 400, listados REVISADO y PENDIENTE,
+  resumen cruzado con el listado, y verificaciones C7.
+- `EI-local.postman_environment.json`: `baseGateway=http://localhost:18080` y datos de prueba.
 
-Importar ambos archivos, seleccionar el entorno `EI_local` y ejecutar la colección **en orden** con el
-Runner. Cada corrida crea pedidos nuevos (reiniciable); requiere stock disponible del producto
-`productoCodigo` del entorno.
+Importar ambos archivos, seleccionar el entorno `EI-local` y ejecutar la colección **en orden** con el
+Runner. Cada corrida crea pedidos nuevos (reiniciable); requiere stock disponible de `TEC-001`.
 
 Ejemplo de respuesta de la revisión (201):
 
