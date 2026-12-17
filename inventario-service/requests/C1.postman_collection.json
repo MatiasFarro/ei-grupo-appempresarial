@@ -1,0 +1,87 @@
+{
+  "info": {
+    "name": "Integrante 2 - C1 Registro integrado",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "C1 - Stock antes",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseGateway}}/api/v1/inventario/productos/codigo/{{productoCodigo}}/stock"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.environment.unset(\"stockAntes\"); pm.environment.unset(\"pedidoId\");",
+              "if (pm.response.code === 200) { const d = pm.response.json(); pm.test(\"Stock suficiente\", () => pm.expect(d.stock).to.be.at.least(Number(pm.environment.get(\"cantidad\")))); pm.environment.set(\"stockAntes\", d.stock); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "C1 - Registrar pedido",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseGateway}}/api/v1/pedidos",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cliente\": \"Cliente C1\",\n  \"productoCodigo\": \"{{productoCodigo}}\",\n  \"cantidad\": {{cantidad}}\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.environment.unset(\"pedidoId\");"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) { const d = pm.response.json(); pm.test(\"ID válido\", () => pm.expect(d.id).to.be.above(0)); pm.test(\"Producto y cantidad\", () => { pm.expect(d.productoCodigo).to.eql(pm.environment.get(\"productoCodigo\")); pm.expect(d.cantidad).to.eql(Number(pm.environment.get(\"cantidad\"))); }); pm.test(\"Total correcto\", () => pm.expect(Number(d.total)).to.be.closeTo(Number(d.precioUnitario)*d.cantidad, 0.001)); pm.environment.set(\"pedidoId\", d.id); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "C1 - Stock después",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseGateway}}/api/v1/inventario/productos/codigo/{{productoCodigo}}/stock"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Registro previo y descuento correcto\", () => { pm.expect(pm.environment.get(\"pedidoId\")).to.exist; pm.expect(pm.environment.get(\"stockAntes\")).to.exist; pm.expect(pm.response.json().stock).to.eql(Number(pm.environment.get(\"stockAntes\"))-Number(pm.environment.get(\"cantidad\"))); });"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
