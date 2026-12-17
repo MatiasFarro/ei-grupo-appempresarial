@@ -14,4 +14,20 @@ public class ApiExceptionHandler {
     problem.setTitle("Pedido no encontrado");
     return problem;
   }
+
+  @ExceptionHandler(EstadoRevisionInvalidoException.class)
+  public ProblemDetail estadoInvalido(EstadoRevisionInvalidoException e) {
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+    problem.setTitle("Estado de revisión inválido");
+    return problem;
+  }
+
+  @ExceptionHandler(PedidosNoDisponibleException.class)
+  public ProblemDetail pedidosNoDisponible(PedidosNoDisponibleException e) {
+    // Mensaje genérico: la causa técnica no se expone al cliente.
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
+        "El servicio de pedidos no está disponible. Intente nuevamente en unos minutos.");
+    problem.setTitle("Dependencia no disponible");
+    return problem;
+  }
 }
