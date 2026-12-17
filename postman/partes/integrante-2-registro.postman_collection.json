@@ -1,0 +1,174 @@
+{
+  "info": {
+    "_postman_id": "60bb24f0-5688-5e4b-b7ab-2f6cdfb043a8",
+    "name": "EI · C1 · Registro de pedido (Integrante 2)",
+    "description": "Registro integrado por Gateway: Pedidos reserva stock en Jakarta (SQL Server) y guarda en MySQL. Crea dos pedidos nuevos en cada corrida (datos reiniciables): uno que se revisará y otro de control que queda PENDIENTE.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "C1 · Registro de pedido (Integrante 2)",
+      "description": "Registro integrado por Gateway: Pedidos reserva stock en Jakarta (SQL Server) y guarda en MySQL. Crea dos pedidos nuevos en cada corrida (datos reiniciables): uno que se revisará y otro de control que queda PENDIENTE.",
+      "item": [
+        {
+          "name": "Registrar pedido",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Integrante 2 · C1: guarda el stock ANTES de registrar (consulta pública por Gateway).",
+                  "pm.environment.unset('pedidoId');",
+                  "pm.environment.set('clienteRegistro', 'Cliente EI ' + Date.now());",
+                  "pm.sendRequest({",
+                  "  url: pm.variables.replaceIn('{{baseGateway}}/api/v1/inventario/productos/codigo/{{productoCodigo}}/stock'),",
+                  "  method: 'GET',",
+                  "  header: { Accept: 'application/json' }",
+                  "}, (err, res) => {",
+                  "  if (err || res.code !== 200) {",
+                  "    pm.environment.unset('stockAntes');",
+                  "    console.warn('No se pudo leer el stock antes del registro', err || res.code);",
+                  "    return;",
+                  "  }",
+                  "  pm.environment.set('stockAntes', res.json().stock);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C1 · 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('C1 · Respuesta JSON con el DTO del pedido', () => {",
+                  "  pm.expect(b, 'el cuerpo debe ser JSON').to.be.an('object');",
+                  "  pm.expect(b).to.include.all.keys('id', 'cliente', 'productoCodigo', 'precioUnitario', 'cantidad', 'total', 'fecha');",
+                  "  pm.expect(b.id).to.be.a('number').and.above(0);",
+                  "});",
+                  "pm.test('C1 · Datos persistidos coinciden con la solicitud', () => {",
+                  "  pm.expect(b.cliente).to.eql(pm.variables.get('clienteRegistro'));",
+                  "  pm.expect(b.productoCodigo).to.eql(pm.variables.get('productoCodigo'));",
+                  "  pm.expect(b.cantidad).to.eql(Number(pm.variables.get('cantidad')));",
+                  "});",
+                  "pm.test('C1 · Regla de negocio: total = precioUnitario x cantidad', () => {",
+                  "  pm.expect(Number(b.total)).to.be.closeTo(Number(b.precioUnitario) * b.cantidad, 0.001);",
+                  "});",
+                  "if (pm.response.code === 201 && b && b.id) {",
+                  "  pm.environment.set('pedidoId', b.id);",
+                  "  pm.environment.set('totalPedido', b.total);",
+                  "}",
+                  "// Stock DESPUÉS: debe bajar exactamente en la cantidad pedida (reserva en Jakarta / SQL Server).",
+                  "const antes = pm.variables.get('stockAntes');",
+                  "pm.sendRequest({",
+                  "  url: pm.variables.replaceIn('{{baseGateway}}/api/v1/inventario/productos/codigo/{{productoCodigo}}/stock'),",
+                  "  method: 'GET',",
+                  "  header: { Accept: 'application/json' }",
+                  "}, (err, res) => {",
+                  "  pm.test('C1 · Stock en Inventario disminuye en la cantidad reservada', () => {",
+                  "    pm.expect(err).to.be.null;",
+                  "    pm.expect(res.code).to.eql(200);",
+                  "    pm.expect(antes, 'stockAntes no se pudo leer').to.not.be.undefined;",
+                  "    pm.expect(res.json().stock).to.eql(Number(antes) - Number(pm.variables.get('cantidad')));",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/pedidos",
+            "description": "C1: POST /api/v1/pedidos → 201. Verifica DTO, total y que el stock baje en Inventario.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cliente\": \"{{clienteRegistro}}\",\n  \"productoCodigo\": \"{{productoCodigo}}\",\n  \"cantidad\": {{cantidad}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Registrar pedido de control (queda PENDIENTE)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Integrante 2: pedido de control que debe quedar PENDIENTE (datos controlados para C4/C5).",
+                  "pm.environment.unset('pedidoPendienteId');",
+                  "pm.environment.set('clienteControl', 'Cliente EI control ' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C1 · 201 Created (pedido de control)', () => pm.response.to.have.status(201));",
+                  "pm.test('C1 · DTO válido del pedido de control', () => {",
+                  "  pm.expect(b).to.be.an('object');",
+                  "  pm.expect(b.id).to.be.a('number').and.above(0);",
+                  "  pm.expect(b.cliente).to.eql(pm.variables.get('clienteControl'));",
+                  "  pm.expect(Number(b.total)).to.be.closeTo(Number(b.precioUnitario) * b.cantidad, 0.001);",
+                  "});",
+                  "if (pm.response.code === 201 && b && b.id) {",
+                  "  pm.environment.set('pedidoPendienteId', b.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/pedidos",
+            "description": "Pedido que no se revisa; asegura al menos un PENDIENTE para C4 y C5.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cliente\": \"{{clienteControl}}\",\n  \"productoCodigo\": \"{{productoCodigo}}\",\n  \"cantidad\": {{cantidad}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
