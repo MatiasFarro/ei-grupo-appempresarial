@@ -1,0 +1,195 @@
+{
+  "info": {
+    "_postman_id": "c7a96d75-e698-5a10-94f9-a6fda5fcc812",
+    "name": "EI · C4–C5 · Consultas de Reportes (Integrante 4)",
+    "description": "Reportes consulta la API de Pedidos con RestClient. Gateway reescribe /api/v1/reportes/** hacia /pedidos-reportes-service/api/v1/pedidos/**.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "C4–C5 · Consultas de Reportes (Integrante 4)",
+      "description": "Reportes consulta la API de Pedidos con RestClient. Gateway reescribe /api/v1/reportes/** hacia /pedidos-reportes-service/api/v1/pedidos/**.",
+      "item": [
+        {
+          "name": "Estado inválido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C4 · 400 Bad Request con estado inválido', () => pm.response.to.have.status(400));",
+                  "pm.test('C4 · Error en JSON sin traza técnica', () => {",
+                  "  pm.expect(b).to.be.an('object');",
+                  "  pm.expect(JSON.stringify(b)).to.not.match(/Exception|at com\\.|SQL/);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/reportes/revisiones?estado=INVALIDO",
+            "description": "C4: estado fuera de PENDIENTE/REVISADO → 400."
+          },
+          "response": []
+        },
+        {
+          "name": "Listado filtrado REVISADO",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C5 · 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('C5 · Lista de DTO con la estructura del contrato', () => {",
+                  "  pm.expect(b).to.be.an('array').that.is.not.empty;",
+                  "  b.forEach(x => pm.expect(x).to.include.all.keys('pedidoId', 'cliente', 'productoCodigo', 'total', 'revisado', 'observacion', 'fechaRevision'));",
+                  "});",
+                  "pm.test('C5 · Filtro REVISADO: todos revisados con observación y fecha', () => {",
+                  "  b.forEach(x => {",
+                  "    pm.expect(x.revisado).to.eql(true);",
+                  "    pm.expect(x.observacion).to.be.a('string').and.not.empty;",
+                  "    pm.expect(x.fechaRevision).to.not.be.null;",
+                  "  });",
+                  "});",
+                  "pm.test('C5 · Incluye el pedido revisado en C2 (mismo ID)', () => {",
+                  "  const fila = b.find(x => Number(x.pedidoId) === Number(pm.variables.get('pedidoId')));",
+                  "  pm.expect(fila).to.not.be.undefined;",
+                  "  pm.expect(fila.observacion).to.eql(pm.variables.get('observacionValida'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/reportes/revisiones?estado=REVISADO",
+            "description": "C5: solo revisados; debe aparecer {{pedidoId}}."
+          },
+          "response": []
+        },
+        {
+          "name": "Listado filtrado PENDIENTE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C5 · 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('C5 · Lista de DTO con la estructura del contrato', () => {",
+                  "  pm.expect(b).to.be.an('array').that.is.not.empty;",
+                  "  b.forEach(x => pm.expect(x).to.include.all.keys('pedidoId', 'cliente', 'productoCodigo', 'total', 'revisado', 'observacion', 'fechaRevision'));",
+                  "});",
+                  "pm.test('C5 · Filtro PENDIENTE: sin revisión, observación y fecha nulas', () => {",
+                  "  b.forEach(x => {",
+                  "    pm.expect(x.revisado).to.eql(false);",
+                  "    pm.expect(x.observacion).to.be.null;",
+                  "    pm.expect(x.fechaRevision).to.be.null;",
+                  "  });",
+                  "});",
+                  "pm.test('C5 · Contiene el pedido de control y NO el revisado', () => {",
+                  "  const ids = b.map(x => Number(x.pedidoId));",
+                  "  pm.expect(ids).to.include(Number(pm.variables.get('pedidoPendienteId')));",
+                  "  pm.expect(ids).to.not.include(Number(pm.variables.get('pedidoId')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/reportes/revisiones?estado=PENDIENTE",
+            "description": "C5: solo pendientes; debe aparecer {{pedidoPendienteId}}."
+          },
+          "response": []
+        },
+        {
+          "name": "Resumen de revisiones",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C5 · 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('C5 · Estructura del resumen', () => {",
+                  "  pm.expect(b).to.be.an('object');",
+                  "  pm.expect(b).to.include.all.keys('totalPedidos', 'totalRevisados', 'totalPendientes', 'porcentajeRevisado');",
+                  "});",
+                  "pm.test('C5 · totalPedidos = totalRevisados + totalPendientes', () => {",
+                  "  pm.expect(b.totalPedidos).to.eql(b.totalRevisados + b.totalPendientes);",
+                  "  pm.expect(b.totalRevisados).to.be.at.least(1);",
+                  "  pm.expect(b.totalPendientes).to.be.at.least(1);",
+                  "});",
+                  "pm.test('C5 · porcentajeRevisado correcto (0 si no hay pedidos)', () => {",
+                  "  const esperado = b.totalPedidos === 0 ? 0 : (b.totalRevisados * 100) / b.totalPedidos;",
+                  "  pm.expect(Number(b.porcentajeRevisado)).to.be.closeTo(esperado, 0.01);",
+                  "});",
+                  "// Cruce: el resumen coincide con el listado sin filtro.",
+                  "pm.sendRequest({",
+                  "  url: pm.variables.replaceIn('{{baseGateway}}/api/v1/reportes/revisiones'),",
+                  "  method: 'GET',",
+                  "  header: { Accept: 'application/json' }",
+                  "}, (err, res) => {",
+                  "  pm.test('C5 · Resumen coincide con el listado sin filtro', () => {",
+                  "    pm.expect(err).to.be.null;",
+                  "    pm.expect(res.code).to.eql(200);",
+                  "    const lista = res.json();",
+                  "    pm.expect(lista.length).to.eql(b.totalPedidos);",
+                  "    pm.expect(lista.filter(x => x.revisado).length).to.eql(b.totalRevisados);",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/reportes/estadisticas/revisiones",
+            "description": "C5: totales y porcentaje; se cruza con el listado sin filtro."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

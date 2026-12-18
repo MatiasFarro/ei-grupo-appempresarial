@@ -1,0 +1,306 @@
+{
+  "info": {
+    "_postman_id": "d26e46c6-8f83-5294-a3c8-ab7f1a077920",
+    "name": "EI · C7 · Descubrimiento, health y stock público (Integrante 5)",
+    "description": "Solicitudes extra de diagnóstico: Eureka, Actuator de las cinco apps Spring, stock público y reserva no publicada.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "C7 · Descubrimiento, health y stock público (Integrante 5)",
+      "description": "Solicitudes extra de diagnóstico: Eureka, Actuator de las cinco apps Spring, stock público y reserva no publicada.",
+      "item": [
+        {
+          "name": "Eureka · aplicaciones registradas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C7 · Eureka responde 200', () => pm.response.to.have.status(200));",
+                  "const apps = [].concat((b && b.applications && b.applications.application) || []);",
+                  "const estado = nombre => {",
+                  "  const app = apps.find(a => String(a.name).toUpperCase() === nombre);",
+                  "  if (!app) return [];",
+                  "  return [].concat(app.instance || []).map(i => i.status);",
+                  "};",
+                  "['API-GATEWAY', 'PEDIDOS-SERVICE', 'PEDIDOS-REPORTES-SERVICE'].forEach(n => {",
+                  "  pm.test('C7 · ' + n + ' registrado y UP en Eureka', () => {",
+                  "    pm.expect(estado(n), n + ' sin instancias').to.include('UP');",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{eurekaUrl}}/eureka/apps",
+            "description": "C7: Gateway, Pedidos y Reportes deben estar UP."
+          },
+          "response": []
+        },
+        {
+          "name": "Health Gateway",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C7 · Gateway: 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('C7 · Gateway: status UP', () => pm.expect(b && b.status).to.eql('UP'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/actuator/health",
+            "description": "C7: Actuator health de Gateway (consulta de diagnóstico)."
+          },
+          "response": []
+        },
+        {
+          "name": "Health Pedidos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C7 · Pedidos: 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('C7 · Pedidos: status UP', () => pm.expect(b && b.status).to.eql('UP'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{pedidosUrl}}/actuator/health",
+            "description": "C7: Actuator health de Pedidos (consulta de diagnóstico)."
+          },
+          "response": []
+        },
+        {
+          "name": "Health Reportes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C7 · Reportes: 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('C7 · Reportes: status UP', () => pm.expect(b && b.status).to.eql('UP'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{reportesUrl}}/actuator/health",
+            "description": "C7: Actuator health de Reportes (consulta de diagnóstico)."
+          },
+          "response": []
+        },
+        {
+          "name": "Health Eureka",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C7 · Eureka: 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('C7 · Eureka: status UP', () => pm.expect(b && b.status).to.eql('UP'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{eurekaUrl}}/actuator/health",
+            "description": "C7: Actuator health de Eureka (consulta de diagnóstico)."
+          },
+          "response": []
+        },
+        {
+          "name": "Health Web",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C7 · Web: 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('C7 · Web: status UP', () => pm.expect(b && b.status).to.eql('UP'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{webUrl}}/actuator/health",
+            "description": "C7: Actuator health de Web (consulta de diagnóstico)."
+          },
+          "response": []
+        },
+        {
+          "name": "Stock público por Gateway",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let b = null;",
+                  "try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "",
+                  "pm.test('C7 · Stock público por Gateway: 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('C7 · Stock con codigo, stock y disponible', () => {",
+                  "  pm.expect(b).to.include.all.keys('codigo', 'stock', 'disponible');",
+                  "  pm.expect(b.codigo).to.eql(pm.variables.get('productoCodigo'));",
+                  "  pm.expect(b.stock).to.be.a('number').and.at.least(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/inventario/productos/codigo/{{productoCodigo}}/stock",
+            "description": "C7: GET de stock publicado en Gateway (Inventario Jakarta)."
+          },
+          "response": []
+        },
+        {
+          "name": "Reserva NO publicada por Gateway",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.sendRequest({",
+                  "  url: pm.variables.replaceIn('{{baseGateway}}/api/v1/inventario/productos/codigo/{{productoCodigo}}/stock'),",
+                  "  method: 'GET',",
+                  "  header: { Accept: 'application/json' }",
+                  "}, (err, res) => {",
+                  "  if (!err && res.code === 200) pm.environment.set('stockAntesReserva', res.json().stock);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('C7 · POST de reserva NO publicado en Gateway (404/405)', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([404, 405]);",
+                  "});",
+                  "pm.sendRequest({",
+                  "  url: pm.variables.replaceIn('{{baseGateway}}/api/v1/inventario/productos/codigo/{{productoCodigo}}/stock'),",
+                  "  method: 'GET',",
+                  "  header: { Accept: 'application/json' }",
+                  "}, (err, res) => {",
+                  "  pm.test('C7 · El stock no cambió', () => {",
+                  "    pm.expect(err).to.be.null;",
+                  "    pm.expect(res.json().stock).to.eql(Number(pm.variables.get('stockAntesReserva')));",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/inventario/productos/codigo/{{productoCodigo}}/reservas",
+            "description": "C7: la reserva solo la usa Pedidos por HTTP directo; por Gateway debe dar 404/405.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cantidad\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
